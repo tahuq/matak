@@ -1,110 +1,106 @@
-# matak
+# nejok
 
-Lint-style suffix trace checks for media types, implemented in TypeScript with zero dependencies.
+Feed nejok your YAML and it returns the repeated keys it discovers; that is the whole job.
 
-Suffix trace checks for media types (typescript, single file, no dependencies)
+nejok: TypeScript finder of duplicated mapping keys in YAML
 
+## More docs
 
-## Documentation
+- [How to drive it](./USAGE.md)
+- [Why it is built so](./DESIGN.md)
+- [Downloads](../../releases)
+- [Wiki space](../../wiki)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about suffix trace
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/matak/releases) and [wiki](https://github.com/tahuq/matak/wiki)
-
-## Quick start
+## Running it
 
 ```sh
-npx matak sample.mime
+npx nejok deploy.yaml
 ```
 
-From code:
+Inside a script:
 
 ```ts
-import { run } from "./index";
+import { run as find } from "./index";
 
-process.exitCode = run(["--json", "sample.mime"]);
+process.exitCode = find(["--write", "deploy.yaml"]);
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Status: 0 nothing found, 1 issues present, 2 file could not be read.
 
-## The problem
+## Motivation
 
-Multipart boundaries must not appear inside any part body. That alone justifies a check. Add the fact that application/octet-stream is the safe default for unknown binary data.
+People often suppose the matter is closed. Hardly: one file may hold a series of documents split by a triple dash, and there is Norway, where a bare NO, off or y counts as true/false under the 1.1 rules.
 
-## Setup
+## Getting it
 
 ```sh
-npm install github:tahuq/matak
+npm install github:gomyx/nejok
 ```
 
-Zero dependencies; requires Node 20 or newer.
+One module needing only what the platform ships. Works on Node 20 or newer.
 
-## Checks
+## What it catches
 
-- Browsers sniff content and may ignore a declared type unless nosniff is set.
-- File extensions map to types differently across operating systems.
-- Type and subtype are case-insensitive, parameter values may not be.
-- Parameters like charset are part of the media type and change its meaning.
+- Merge keys (<<) are a 1.1 extension that some 1.2 parsers drop.
+- Anchors and aliases can expand exponentially (the billion laughs pattern).
+- YAML 1.1 and 1.2 disagree on octal literals and boolean spellings.
 
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--no-output` | only the exit status matters |
-| `--first N` | check only the first N types |
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
+| `--format ndjson` | one JSON object per finding |
+| `-` | read from stdin |
+| `--fail-fast` | stop at the first finding |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--silent` | suppress output; rely on the exit code |
 
-## Not supported
+## Known gaps
 
-Pathological inputs may be slow; correctness wins.
+Mainstream variants are understood, while rare ones are labelled unrecognised.
 
-## Common questions
+## Questions
 
-**Large inputs?**
-It reads types incrementally, so memory use stays low.
+**How big can inputs be?**
+Inputs are processed document by document, so size is bounded by disk, not memory.
 
-**Does it touch the original media types?**
-Never. Fixes, if requested, go to a new file.
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
-**Same input, same output?**
-Yes, byte for byte.
-
-**CI friendly?**
-Yes; exit status plus optional JSON.
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
 
-## Reporting issues
+## Helping out
 
-Open an issue with the smallest type that shows the problem.
+Patches with a fixture are easy to merge.
 
-## Reference
+## Notes on YAML documents
 
-Multipart boundaries must not appear inside any part body. Application/octet-stream is the safe default for unknown binary data. Browsers sniff content and may ignore a declared type unless nosniff is set. File extensions map to types differently across operating systems. Type and subtype are case-insensitive, parameter values may not be. Parameters like charset are part of the media type and change its meaning.
+A document can hold several streams separated by ---. The Norway problem: unquoted NO, off and y become booleans under YAML 1.1. Merge keys (<<) are a 1.1 extension that some 1.2 parsers drop. Anchors and aliases can expand exponentially (the billion laughs pattern). YAML 1.1 and 1.2 disagree on octal literals and boolean spellings. Indent with spaces; a tab is not permitted.
 
-## Example run
+## Sample output
 
 ```
-[WARN] matak type=1 multipart boundaries must not appear inside any part body
-[WARN] matak type=2 application/octet-stream is the safe default for unknown bin
-[OK] matak type=3 browsers sniff content and may ignore a declared type unless
-[OK] matak type=4 file extensions map to types differently across operating sy
-[FIXABLE] matak type=5 type and subtype are case-insensitive, parameter values may 
-[FIXABLE] matak type=6 parameters like charset are part of the media type and chang
-[FIXABLE] matak type=7 multipart boundaries must not appear inside any part body
+nejok [note] document #1: a document can hold several streams separated by ---
+nejok [pass] document #2: the Norway problem: unquoted NO, off and y become booleans u
+nejok [repair] document #3: merge keys (<<) are a 1.1 extension that some 1.2 parsers dr
+nejok [pass] document #4: anchors and aliases can expand exponentially (the billion la
+nejok [repair] document #5: YAML 1.1 and 1.2 disagree on octal literals and boolean spel
+nejok [repair] document #6: tabs are not allowed for indentation, only spaces
+nejok [pass] document #7: a document can hold several streams separated by ---
+nejok [note] document #8: the Norway problem: unquoted NO, off and y become booleans u
+nejok [note] document #9: merge keys (<<) are a 1.1 extension that some 1.2 parsers dr
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Stable ordering of results. Unclear input is flagged rather than interpreted. Everything is a command-line option.
+Output is ordered and reproducible. Strict by default, with flags to loosen. Findings go to stdout, diagnostics to stderr.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- v0.1.0: initial tagged release.
